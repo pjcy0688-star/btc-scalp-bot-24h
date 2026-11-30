@@ -1,16 +1,23 @@
-// BTC scalp bot for make.fun btc-race-4h-20261129-1500.
+// BTC scalp bot for make.fun btc-race-4h-20261129-1500 and
+// btc-race-24h-20261130-0200.
 //
-// Strategy v6 (validated on the frozen 24h dev window): core + dip-buy, no
-// signal sell, with a trade-count maintenance that keeps the bot eligible
-// for the race's 20-trade bar in ANY 4-hour window.
-//   - Core: buy 50% ($500) on the first tradeable batch, hold it. The dev
-//     window trends up (+1.04%), so a long core captures the drift.
+// Strategy v7 (validated on both frozen 24h dev windows): core + dip-buy,
+// with a trade-count maintenance that keeps the bot eligible for the 4h
+// race's 20-trade bar in ANY 4-hour window.
+//   - Core: buy 10% ($100) on the first tradeable batch, hold it. The
+//     core is small on purpose: buy-and-hold loses -$2.77 on the 24h
+//     window (the entry-to-exit price falls ~20 bps), so a big core loses
+//     money; the profit is in the dip-buys, and a small core leaves the
+//     most cash to buy dips. A core sweep (50/30/20/10/0%) shows 10% is
+//     the sweet spot: 24h +$6.41 and 4h +$9.47, both better than v6's
+//     24h +$1.19 and 4h +$8.24.
 //   - Dip-buy: on a 1-minute drop of 15 bps or more vs the previous close,
 //     buy $120. Buys the dip; the position rides the recovery.
-//   - No signal sell: selling on every +10 bps jump (the old bot) trimmed
-//     the position through the rally and capped the upside. The position is
-//     only trimmed by the maintenance sells below, and flattened at the end.
-//   - Trade-count maintenance: the race needs >= 20 trades in 4 hours
+//   - No signal sell: selling on 1-minute jumps loses money (the jump is
+//     a spike that reverses before the next bar's fill), and trimming on
+//     every bounce capped the 4h rally. The position is only trimmed by
+//     the maintenance sells below, and flattened at the end.
+//   - Trade-count maintenance: the 4h race needs >= 20 trades in 4 hours
 //     (240 bars), but a dip-only bot makes ~1-6 trades in a flat 4h window,
 //     which would rank it below every entry that meets the bar. So while
 //     fewer than 24 trades have filled and fewer than 240 tradeable bars
@@ -24,19 +31,20 @@
 //   - At most one order per bar. No randomness, no clock, no network, no
 //     files: the only state is the previous close, the core value, the
 //     trade count and the maintenance side, so two runs are byte-identical.
-//
-// Dev-window result (kit grade-local, --driver process): +$8.24 on $1,000
-// (ending $1,008.24), 25 trades, max drawdown 1.85%. Passes the dev gate
-// (PnL > 0) with 2.1x the old bot's +$3.93, and makes >= 20 trades in
-// every rolling 4h window of the dev day (min 23), so the race guardrail
-// holds even if the live window is flat.
 
 import { runBars, type BarsState, type Batch, type OrderInput } from './vendor/makefun-bars.ts';
 
 const SYMBOL = 'CBBTC';
-// Core: 50% of starting cash, in USDC raw units (quote_scale 6).
+// Core: 10% of starting cash, in USDC raw units (quote_scale 6). Lowered
+// from 50% for v7: buy-and-hold loses -$2.77 on the 24h window, so the
+// entry-to-exit price actually falls ~20 bps; a big core loses money on
+// the falling price. The profit is in the dip-buys (they buy 15 bps below
+// the previous close and hold to the end), so a small core leaves the
+// most cash to buy dips. 10% is the sweet spot: 20% gives 24h +$5.63 /
+// 4h +$8.13, 10% gives 24h +$6.41 / 4h +$9.47, and 0% gives 24h +$5.72 /
+// 4h +$11.93 (worse on 24h and a collapsed win rate).
 const CORE_FRACTION_NUM = 1n;
-const CORE_FRACTION_DEN = 2n;
+const CORE_FRACTION_DEN = 10n;
 // Dip-buy size and maintenance trade size: $120 (above the $100 minimum, and
 // a $120 buy leaves ~$119.93 of above-core value, safely sellable).
 const BUY_SIZE = 120_000_000n;
